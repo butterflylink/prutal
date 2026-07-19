@@ -18,6 +18,7 @@ package prutal
 
 import (
 	"math/rand"
+	"reflect"
 	"testing"
 
 	"github.com/cloudwego/prutal/internal/testutils"
@@ -43,6 +44,126 @@ func TestEncodeOneof(t *testing.T) {
 	data, err := MarshalAppend(nil, p)
 	assert.NoError(t, err)
 	assert.BytesEqual(t, expect, data)
+}
+
+type testNullValue int32
+
+const testNullValueNull testNullValue = 0
+
+type testZeroValueOneofMessage struct {
+	Kind isTestZeroValueOneofMessage_Kind `protobuf_oneof:"kind"`
+}
+
+func (*testZeroValueOneofMessage) XXX_OneofWrappers() []interface{} {
+	return []interface{}{
+		(*testZeroValueOneofMessage_BoolValue)(nil),
+		(*testZeroValueOneofMessage_NumberValue)(nil),
+		(*testZeroValueOneofMessage_NullValue)(nil),
+		(*testZeroValueOneofMessage_StringValue)(nil),
+		(*testZeroValueOneofMessage_NestedValue)(nil),
+	}
+}
+
+type isTestZeroValueOneofMessage_Kind interface {
+	isTestZeroValueOneofMessage_Kind()
+}
+
+type testZeroValueOneofMessage_BoolValue struct {
+	BoolValue bool `protobuf:"varint,1,opt,name=bool_value,json=boolValue"`
+}
+
+func (*testZeroValueOneofMessage_BoolValue) isTestZeroValueOneofMessage_Kind() {}
+
+type testZeroValueOneofMessage_NumberValue struct {
+	NumberValue float64 `protobuf:"fixed64,2,opt,name=number_value,json=numberValue"`
+}
+
+func (*testZeroValueOneofMessage_NumberValue) isTestZeroValueOneofMessage_Kind() {}
+
+type testZeroValueOneofMessage_NullValue struct {
+	NullValue testNullValue `protobuf:"varint,3,opt,name=null_value,json=nullValue,enum=prutal.testNullValue"`
+}
+
+func (*testZeroValueOneofMessage_NullValue) isTestZeroValueOneofMessage_Kind() {}
+
+type testZeroValueOneofMessage_StringValue struct {
+	StringValue string `protobuf:"bytes,4,opt,name=string_value,json=stringValue"`
+}
+
+func (*testZeroValueOneofMessage_StringValue) isTestZeroValueOneofMessage_Kind() {}
+
+type testZeroValueOneofMessage_NestedValue struct {
+	NestedValue *testNestedOneofMessage `protobuf:"bytes,5,opt,name=nested_value,json=nestedValue"`
+}
+
+func (*testZeroValueOneofMessage_NestedValue) isTestZeroValueOneofMessage_Kind() {}
+
+type testNestedOneofMessage struct {
+	Kind isTestNestedOneofMessage_Kind `protobuf_oneof:"kind"`
+}
+
+func (*testNestedOneofMessage) XXX_OneofWrappers() []interface{} {
+	return []interface{}{(*testNestedOneofMessage_BoolValue)(nil)}
+}
+
+type isTestNestedOneofMessage_Kind interface {
+	isTestNestedOneofMessage_Kind()
+}
+
+type testNestedOneofMessage_BoolValue struct {
+	BoolValue bool `protobuf:"varint,1,opt,name=bool_value,json=boolValue"`
+}
+
+func (*testNestedOneofMessage_BoolValue) isTestNestedOneofMessage_Kind() {}
+
+func TestEncodeOneofPreservesScalarZeroValuePresence(t *testing.T) {
+	tests := []struct {
+		name string
+		kind isTestZeroValueOneofMessage_Kind
+		want []byte
+	}{
+		{
+			name: "false",
+			kind: &testZeroValueOneofMessage_BoolValue{BoolValue: false},
+			want: []byte{0x08, 0x00},
+		},
+		{
+			name: "zero number",
+			kind: &testZeroValueOneofMessage_NumberValue{NumberValue: 0},
+			want: []byte{0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+		},
+		{
+			name: "null enum zero",
+			kind: &testZeroValueOneofMessage_NullValue{NullValue: testNullValueNull},
+			want: []byte{0x18, 0x00},
+		},
+		{
+			name: "empty string",
+			kind: &testZeroValueOneofMessage_StringValue{StringValue: ""},
+			want: []byte{0x22, 0x00},
+		},
+		{
+			name: "nested false",
+			kind: &testZeroValueOneofMessage_NestedValue{
+				NestedValue: &testNestedOneofMessage{Kind: &testNestedOneofMessage_BoolValue{BoolValue: false}},
+			},
+			want: []byte{0x2a, 0x02, 0x08, 0x00},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := MarshalAppend(nil, &testZeroValueOneofMessage{Kind: tt.kind})
+			assert.NoError(t, err)
+			assert.BytesEqual(t, tt.want, data)
+
+			got := &testZeroValueOneofMessage{}
+			assert.NoError(t, Unmarshal(data, got))
+			if !reflect.DeepEqual(got.Kind, tt.kind) {
+				t.Fatalf("decoded oneof = %#v, want %#v", got.Kind, tt.kind)
+			}
+		})
+	}
 }
 
 type TestStruct_Benchmark_Encode_List_Packed struct {
