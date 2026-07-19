@@ -78,7 +78,9 @@ func (e *Encoder) AppendStruct(b []byte, base unsafe.Pointer, s *desc.StructDesc
 		case t.SliceLike: // for slice or string, both can use StringHeader
 			skipzero = ((*hack.StringHeader)(p)).Len == 0
 		}
-		if skipzero {
+		// A non-nil oneof wrapper represents field presence even when its value is
+		// the scalar zero value. Only ordinary proto3 fields may be elided here.
+		if skipzero && !f.IsOneof() {
 			continue
 		}
 
